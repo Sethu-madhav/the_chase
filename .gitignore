@@ -1,0 +1,7 @@
+.DS_Store
+__pycache__/
+*.blend1
+# over GitHub's 100 MB limit: these are attached to the "scene-files" release instead
+assets/environment/environment.blend
+assets/environment/far_bank.blend
+assets/scene/swamp.blend
