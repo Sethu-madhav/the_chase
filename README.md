@@ -14,6 +14,16 @@ Three scene files are over GitHub's 100 MB limit, so they are attached to the [s
 
 The first lines of each script show how to run it. `build_tiger.sh` rebuilds the tiger and `girl_2_build.py` the girl. Needs Blender 5.3, ffmpeg, and Python with numpy, scipy, opencv and pillow for the paint look.
 
+## The painting shot
+
+A second tiger scene that follows the reference painting closely: its own misty swamp, the painting's camera, and a tiger that stalks. It does not touch the other scenes.
+
+- `renders/stalk_set/` the finished still, the clip, and the still next to the painting
+- `scripts/build_stalk.sh` builds all of it and renders the still or the 5-second clip. It shows how to run every step
+- `tiger_form.py`, `tiger_coat.py`: body shape, coat and fur. The stripes are read off the painting through the painting's own camera
+- `tiger_pose.py`, `tiger_stalk.py`: the pose and the `Stalk` action (24 fps, frames 0-119; frame 55 is the painting)
+- `stage_1_build.py`, `stage_2_shot.py`, `stalk_paint.py`: the swamp, the shot (wind, water, girl) and the brush finish
+
 ## Credits
 
 These parts are not my own work, and their owners' terms apply:

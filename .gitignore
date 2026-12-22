@@ -5,3 +5,5 @@ __pycache__/
 assets/environment/environment.blend
 assets/environment/far_bank.blend
 assets/scene/swamp.blend
+# the painting shot: over the limit too, scripts/build_stalk.sh rebuilds these
+assets/stalk/*.blend
