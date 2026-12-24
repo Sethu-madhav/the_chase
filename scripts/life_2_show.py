@@ -15,7 +15,16 @@ def sizes():                                              # the four splashes, o
     drip(5,(-306,-690),26)
     for f,x,k,d in ((24,-270,'frog',(.4,0)),(44,-210,'step',(.8,0)),(72,-60,'tiger',(.8,.1))): splash(f,(x,-690),k,d)
 def cam_sizes(i): t=float(ss(40,82,i)); look(V((-290,-810,36)).lerp(V((-180,-1180,92)),t),V((-275,-690,5)).lerp(V((-70,-690,52)),t),40,0)
-SHOW=dict(frog=(frog,cam_frog,130),dragon=(dragon,cam_dragon,120),sizes=(sizes,cam_sizes,150))
+def step(): splash(5,(-210,-690),'step',(.45,.1),slow=3.)                              # her foot, three times slower, close up
+def cam_step(i): look((-228,-800,19),(-206,-690,11),52,.12)
+def drop(): drip(20,(-206,-690),16,slow=8.)                                              # one drop off a leaf, eight times slower
+def cam_drop(i): look((-208,-709,5.4),(-206,-690,1.1),62,.16)
+def seeds(): pollen((-120,-330,28),(10,-215,78),260,seed=9,size=(.05,.13),fluff=46,name='Seeds')     # drifting seeds, against the light
+def cam_seeds(i): look((-10,-352,50),(-78,-268,60),62,.10)
+def hover(): d=Dragonfly(1.,0); d.fly([(1,(-238,-396,30)),(40,(-238,-396,30))],face=-2.1)
+def cam_hover(i): look((-258,-414,56),(-240,-398,30),62,.10)
+def cam_side(i): look((-150,-402,24),(-90,-386,5.5),58,.10)
+SHOW=dict(side=(frog,cam_side,60),seeds=(seeds,cam_seeds,60),hover=(hover,cam_hover,40),step=(step,cam_step,60),drop=(drop,cam_drop,90),frog=(frog,cam_frog,130),dragon=(dragon,cam_dragon,120),sizes=(sizes,cam_sizes,150))
 def air(): pollen((-420,-760,4),(420,220,230),3600,seed=2,size=(.14,.42),fluff=110)
 air()
 for q in a[4:]:

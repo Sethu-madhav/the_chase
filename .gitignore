@@ -5,5 +5,10 @@ __pycache__/
 assets/environment/environment.blend
 assets/environment/far_bank.blend
 assets/scene/swamp.blend
+assets/girl/sculpt/girl_painted_full.blend
+assets/girl/sculpt/girl_painted_full.glb
+assets/girl/sculpt/girl_rig_full.blend
 # the painting shot: over the limit too, scripts/build_stalk.sh rebuilds these
 assets/stalk/*.blend
+# raw pictures before painting: big, and scripts/clip1_set.py makes them again
+renders/film_raw/

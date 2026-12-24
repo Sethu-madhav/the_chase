@@ -25,14 +25,21 @@ def mixs(t,f,a,b):
     else: t.links.new(f,n.inputs[0])
     t.links.new(a,n.inputs[1]); t.links.new(b,n.inputs[2]); return n.outputs[0]
 def _skin(m,t):
-    c=attr(t,'col','Color'); b=node(t,'ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value=.30; b.inputs['Specular IOR Level'].default_value=.55; t.links.new(c,b.inputs['Base Color']); g=node(t,'ShaderNodeNewGeometry'); no=node(t,'ShaderNodeTexNoise'); no.inputs['Scale'].default_value=5.; no.inputs['Detail'].default_value=2; bp=node(t,'ShaderNodeBump'); bp.inputs['Strength'].default_value=.10; bp.inputs['Distance'].default_value=.05
-    tc=node(t,'ShaderNodeTexCoord'); t.links.new(tc.outputs['Object'],no.inputs['Vector']); t.links.new(no.outputs[0],bp.inputs['Height']); t.links.new(bp.outputs[0],b.inputs['Normal']); tr=node(t,'ShaderNodeBsdfTranslucent'); t.links.new(c,tr.inputs[0]); return mixs(t,.14,b.outputs[0],tr.outputs[0])
+    """damp skin: soft light inside, small warts, uneven shine"""
+    c=attr(t,'col','Color'); P=attr(t,'rest','Vector'); b=node(t,'ShaderNodeBsdfPrincipled'); b.subsurface_method='RANDOM_WALK'; b.inputs['Subsurface Weight'].default_value=.22; b.inputs['Subsurface Radius'].default_value=(.55,.60,.22); b.inputs['Subsurface Scale'].default_value=.45; b.inputs['Specular IOR Level'].default_value=.45
+    def tex(k,sc,**kw): n=node(t,k,**kw); n.inputs['Scale'].default_value=sc; t.links.new(P,n.inputs['Vector']); return n
+    fine=tex('ShaderNodeTexNoise',9.); big=tex('ShaderNodeTexNoise',.9); wart=tex('ShaderNodeTexVoronoi',2.6,feature='SMOOTH_F1'); sp=tex('ShaderNodeTexVoronoi',4.6); wt=calc(t,'MULTIPLY',calc(t,'SUBTRACT',.34,wart.outputs['Distance'],clamp=True),calc(t,'MULTIPLY',attr(t,'back'),calc(t,'MULTIPLY',calc(t,'SUBTRACT',big.outputs[0],.36),5.,clamp=True)))
+    def tint(f,a,col): n=node(t,'ShaderNodeMix',data_type='RGBA'); t.links.new(f,n.inputs['Factor']); t.links.new(a,n.inputs['A']); n.inputs['B'].default_value=(*col,1); return n.outputs['Result']
+    c=tint(calc(t,'MULTIPLY',calc(t,'MULTIPLY',calc(t,'SUBTRACT',big.outputs[0],.50),3.2,clamp=True),calc(t,'MULTIPLY',attr(t,'back'),.42)),c,rgb(58,104,40)); c=tint(calc(t,'MULTIPLY',calc(t,'MULTIPLY',calc(t,'SUBTRACT',.20,sp.outputs['Distance']),9.,clamp=True),calc(t,'MULTIPLY',attr(t,'back'),.50)),c,rgb(206,210,96)); t.links.new(c,b.inputs['Base Color'])
+    t.links.new(calc(t,'ADD',.26,calc(t,'MULTIPLY',fine.outputs[0],.34)),b.inputs['Roughness']); bp=node(t,'ShaderNodeBump'); bp.inputs['Strength'].default_value=.55; bp.inputs['Distance'].default_value=.22; t.links.new(calc(t,'ADD',calc(t,'MULTIPLY',wt,1.5),calc(t,'MULTIPLY',fine.outputs[0],.14)),bp.inputs['Height']); t.links.new(bp.outputs[0],b.inputs['Normal']); return b.outputs[0]
 def _eye(m,t):
-    b=node(t,'ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value=.05; b.inputs['Specular IOR Level'].default_value=.9; t.links.new(attr(t,'col','Color'),b.inputs['Base Color']); return b.outputs[0]
+    b=node(t,'ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value=.25; b.inputs['Specular IOR Level'].default_value=.6; b.inputs['Coat Weight'].default_value=1.; b.inputs['Coat Roughness'].default_value=.02; t.links.new(attr(t,'col','Color'),b.inputs['Base Color']); t.links.new(attr(t,'col','Color'),b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value=.10; return b.outputs[0]
 def _wing(m,t):
-    m.surface_render_method='BLENDED'; b=node(t,'ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value=.12; b.inputs['Specular IOR Level'].default_value=.9; t.links.new(attr(t,'col','Color'),b.inputs['Base Color']); tr=node(t,'ShaderNodeBsdfTransparent'); a=calc(t,'MULTIPLY',attr(t,'glow'),attr(t,'show',kind='OBJECT'),clamp=True); return mixs(t,a,tr.outputs[0],b.outputs[0])
+    """clear film held in dark veins; it only shows where it catches the light"""
+    m.surface_render_method='BLENDED'; v=attr(t,'glow'); show=attr(t,'show',kind='OBJECT'); b=node(t,'ShaderNodeBsdfPrincipled'); b.inputs['Roughness'].default_value=.35; t.links.new(attr(t,'col','Color'),b.inputs['Base Color']); clear=node(t,'ShaderNodeBsdfTransparent'); film=node(t,'ShaderNodeBsdfTransparent'); film.inputs[0].default_value=(*rgb(240,246,244),1); gl=node(t,'ShaderNodeBsdfPrincipled'); gl.inputs['Roughness'].default_value=.10; gl.inputs['Base Color'].default_value=(*rgb(206,226,236),1); gl.inputs['Thin Film Thickness'].default_value=420.; gl.inputs['Specular IOR Level'].default_value=1.; lw=node(t,'ShaderNodeLayerWeight'); lw.inputs[0].default_value=.35
+    f=mixs(t,calc(t,'ADD',.07,calc(t,'MULTIPLY',lw.outputs['Facing'],.22),clamp=True),film.outputs[0],gl.outputs[0]); f=mixs(t,v,f,b.outputs[0]); return mixs(t,show,clear.outputs[0],f)
 def _mote(m,t):
-    e=node(t,'ShaderNodeEmission'); t.links.new(attr(t,'col','Color'),e.inputs[0]); e.inputs[1].default_value=1.25; m.surface_render_method='BLENDED'; tr=node(t,'ShaderNodeBsdfTransparent'); lw=node(t,'ShaderNodeLayerWeight'); lw.inputs[0].default_value=.35; return mixs(t,calc(t,'SUBTRACT',.95,calc(t,'POWER',lw.outputs['Facing'],1.3),clamp=True),tr.outputs[0],e.outputs[0])
+    e=node(t,'ShaderNodeEmission'); t.links.new(attr(t,'col','Color'),e.inputs[0]); e.inputs[1].default_value=1.15; m.surface_render_method='BLENDED'; tr=node(t,'ShaderNodeBsdfTransparent'); lw=node(t,'ShaderNodeLayerWeight'); lw.inputs[0].default_value=.35; return mixs(t,calc(t,'SUBTRACT',.80,calc(t,'POWER',lw.outputs['Facing'],1.3),clamp=True),tr.outputs[0],e.outputs[0])
 # ---------- soft shapes ----------
 def ell(P,c,r): q=(P-c)/r; k0=np.linalg.norm(q,axis=-1); k1=np.linalg.norm(q/r,axis=-1); return k0*(k0-1)/np.maximum(k1,1e-6)
 def cap(P,a,b,ra,rb): a,b=np.asarray(a,float),np.asarray(b,float); d=b-a; h=np.clip(((P-a)@d)/(d@d),0,1); return np.linalg.norm(P-a-h[...,None]*d,axis=-1)-(ra+(rb-ra)*h)
@@ -45,11 +52,12 @@ LEG=(('Thigh','hip','knee'),('Shin','knee','ankle'),('Heel','ankle','toe'),('Foo
 sgn=lambda p,s:np.array(p,float)*[1,s,1]
 def _frame(o,y,z):
     y=V(y).normalized(); z=V(z); z=(z-y*z.dot(y)).normalized(); x=y.cross(z); return Matrix(((x.x,y.x,z.x,o[0]),(x.y,y.y,z.y,o[1]),(x.z,y.z,z.z,o[2]),(0,0,0,1)))
-def _frog_mesh(vox=.075):
+def _frog_mesh(vox=.062):
     import openvdb as vdb
     lo,hi=np.array([-17.2,-6.2,-2.6]),np.array([5.8,6.2,2.9]); n=((hi-lo)/vox).astype(int); X=[lo[i]+np.arange(n[i])*vox for i in range(3)]; Y=X[1][X[1]>=-1.0]; P=np.stack(np.meshgrid(X[0],Y,X[2],indexing='ij'),-1).astype(np.float32); A=lambda k:np.array(J0[k])
     ab=P*[1,1,1]; ab[...,1]=np.abs(P[...,1])                                  # model one half, mirror it
     body=smin(ell(P,(-.7,0,0),(3.2,2.15,1.45)),ell(P,(-2.7,0,.05),(1.7,1.35,1.05)),.8); head=smin(ell(P,(2.4,0,.2),(2.4,2.05,1.12)),ell(P,(4.05,0,.02),(1.15,1.35,.72)),.7); head=smin(head,ell(P,(2.5,0,-.55),(1.75,1.6,.78)),.5); head=smin(head,ell(ab,(2.75,1.2,1.0),(.98,.80,.82)),.35); head=np.maximum(head,-(cap(P,(4.8,0,.08),(1.,0,.0),2.6,2.6)*0+np.maximum(np.abs(P[...,2]-(.02+.05*np.cos(P[...,0]*1.1)))-.035,-(head+.10))) if 0 else head)
+    ed=nrm(np.array([.62,.78,.02])); q=ab-np.array([2.95,1.46,1.18]); lid=np.maximum(np.linalg.norm(q,axis=-1)-.87,np.maximum(q@ed-.20,-(q@ed+.75))); top=np.maximum(np.linalg.norm(q,axis=-1)-.86,q@nrm(np.array([.80,.95,-.62]))-.02); head=smin(head,np.minimum(lid,top),.10)       # eyelids: a hood of skin round each eye
     d=smin(body,head,.9); h,k,a,t=A('hip'),A('knee'),A('ankle'),A('toe'); m1=h+(k-h)*.42; m2=k+(a-k)*.34; leg=smin(cap(ab,h,m1,.80,1.02),cap(ab,m1,k,1.02,.52),.25); shin=smin(cap(ab,k,m2,.50,.66),cap(ab,m2,a,.66,.30),.2); d=smin(d,leg,.45); d=smin(d,shin,.18); d=smin(d,cap(ab,a,t,.31,.30),.15)
     for ang,L,w in ((-.62,1.7,.12),(-.30,2.4,.13),(.0,2.9,.13),(.30,2.4,.13),(.62,1.5,.12)): q=t+np.array([-math.cos(ang),math.sin(ang)+.12,0])*L; d=smin(d,cap(ab,t,q,.17,w),.12); d=smin(d,ell(ab,q,(.22,.20,.15)),.08)
     d=smin(d,ell(ab,t+np.array([-1.0,.12,0]),(1.25,.95,.085)),.10); s,e,w=A('sho'),A('elb'),A('wri'); d=smin(d,cap(ab,s,e,.66,.42),.40); d=smin(d,cap(ab,e,w,.44,.26),.12)
@@ -70,13 +78,13 @@ def frog_data(kind=0):
     band=ss(.35,.75,np.sin(ab[:,0]*2.6+ab[:,1]*.8))*lg*(z>-.2)*ss(-12.6,-11.8,ab[:,0]); sp=np.maximum(sp,band*.8); C=C*(1-.75*sp[:,None])+dark*.75*sp[:,None]
     rid=np.exp(-((ab[:,1]-(1.42+.12*np.sin(ab[:,0]*.9)))/.15)**2)*(z>.35)*ss(-3.9,-3.,ab[:,0])*ss(2.0,1.3,ab[:,0]); C=C*(1-.8*rid[:,None])+gold*.8*rid[:,None]; C=C*(1-low[:,None])+belly*low[:,None]
     ty=np.linalg.norm((ab-[1.15,1.75,.35])*[1,.35,1],axis=1); a=ss(.52,.42,ty)*(ab[:,1]>1.2); C=C*(1-.45*a[:,None]); a=np.exp(-((ty-.46)/.07)**2)*(ab[:,1]>1.2); C=C*(1-.6*a[:,None])+dark*.6*a[:,None]
-    mz=.02-.045*(ab[:,0]-3.)-.10*ss(2.4,1.3,ab[:,0]); mo=np.exp(-((z-mz)/.065)**2)*(ab[:,0]>1.5)*(ab[:,0]>1.2); C=C*(1-.82*mo[:,None])+rgb(46,44,26)*.82*mo[:,None]; no=ss(.17,.08,np.linalg.norm(ab-[4.75,.42,.50],axis=1)); C=C*(1-.85*no[:,None]); lip=np.exp(-((z-mz+.24)/.16)**2)*(ab[:,0]>1.9); C=C*(1-.5*lip[:,None])+belly*.5*lip[:,None]
-    me=mesh(f'Frog_{kind}',v,f,C*(.94+.12*r.random((len(v),1))),material('FrogSkin',_skin)); me.use_fake_user=True
+    mz=.02-.045*(ab[:,0]-3.)-.10*ss(2.4,1.3,ab[:,0]); mk=ss(.34,.16,np.abs(z-(.62-.10*(3.2-ab[:,0]))))*ss(.2,1.1,ab[:,0])*ss(4.75,4.2,ab[:,0])*(ab[:,1]>.55); C=C*(1-.72*mk[:,None])+dark*.62*mk[:,None]; e_=np.linalg.norm(ab-[2.95,1.46,1.18],axis=1); rim=ss(.98,.86,e_)*(((ab-[2.95,1.46,1.18])@nrm(np.array([.62,.78,.02])))>.06); C=C*(1-.8*rim[:,None])+gold*.8*rim[:,None]; mo=np.exp(-((z-mz)/.065)**2)*(ab[:,0]>1.5)*(ab[:,0]>1.2); C=C*(1-.82*mo[:,None])+rgb(46,44,26)*.82*mo[:,None]; no=ss(.17,.08,np.linalg.norm(ab-[4.75,.42,.50],axis=1)); C=C*(1-.85*no[:,None]); lip=np.exp(-((z-mz+.24)/.16)**2)*(ab[:,0]>1.9); C=C*(1-.5*lip[:,None])+belly*.5*lip[:,None]
+    me=mesh(f'Frog_{kind}',v,f,C*(.94+.12*r.random((len(v),1))),material('FrogSkin',_skin)); me.use_fake_user=True; fattr(me,'rest',v); fattr(me,'back',np.clip((1-low)*ss(-.35,.45,z),0,1))
     me.attributes.new('wthr','FLOAT','POINT').data.foreach_set('value',th.astype(np.float32))
     for i,k in enumerate(K): me.attributes.new('w'+k,'FLOAT','POINT').data.foreach_set('value',W[:,i].astype(np.float32))
     B=Build()
     for s in (1,-1):
-        c=np.array([2.95,1.52*s,1.20]); P,F=ball((0,0,0),(.74,.74,.74),64,72); d=nrm(np.array([.42,.88*s,.10])); u=np.cross([0,0,1.],d); u/=np.linalg.norm(u); w=np.cross(d,u); P=P@np.stack([u,w,d]);  x,y,q=P@u/.74,P@w/.74,P@d/.74; pr=np.hypot(x/.52,y/.27)-.10*(x*x); ir=np.hypot(x/.90,y/.90); C=np.where((ir<1)[:,None],rgb(226,168,52)*(1-.45*ss(.3,1.,ir))[:,None]+rgb(255,220,110)*.25*np.exp(-((pr-1.25)/.3)**2)[:,None],rgb(60,52,24)); C[(pr<1)&(q>0)]=rgb(8,8,8); C[q<.2]=rgb(70,70,34); B.add(P+c,F,C)
+        c=np.array([2.95,1.46*s,1.18]); P,F=ball((0,0,0),(.78,.78,.78),90,110); d=nrm(np.array([.66,.74*s,.10])); u=np.cross([0,0,1.],d); u/=np.linalg.norm(u); w=np.cross(d,u); P=P@np.stack([u,w,d]);  x,y,q=P@u/.78,P@w/.78,P@d/.78; an=np.arctan2(y,x); pr=np.hypot(x/.60,y/.36)**1.15-.06*(x*x); fib=.5+.5*np.sin(an*34+3*np.sin(an*7))*np.sin(an*19+1.3); ir=np.hypot(x/.93,y/.93); C=np.where((ir<1)[:,None],(rgb(222,150,36)*(1-.62*ss(.45,1.,ir))[:,None]*(.62+.62*fib[:,None]))+rgb(255,214,96)*.55*np.exp(-((pr-1.12)/.12)**2)[:,None],rgb(60,52,24)); C[(pr<1)&(q>0)]=rgb(8,8,8); C[q<.2]=rgb(70,70,34); B.add(P+c,F,C)
     e=B.mesh(f'FrogEyes_{kind}',material('LifeEye',_eye)); e.use_fake_user=True; return me,e
 class Frog:
     """f=Frog((x,y,z),heading); f.sit(1,60); f.jump(60,(x2,y2,z2),water=True) -> returns the frame it lands on"""
@@ -150,14 +158,21 @@ class Frog:
         return f+1
 # ---------- dragonfly ----------
 def _wing_mesh(name,L,W,back,tint):
-    nu,nv=44,16; u=np.linspace(0,1,nu)[:,None]; v=np.linspace(0,1,nv)[None]; w=W*(np.sin(np.pi*np.clip(u*.93+.05,0,1)**(.62 if back else .85))**.62)*(1 if back else .92); lead=.10*L*np.sin(np.pi*u)*.35; X=lead-w*v+.04*L; Y=L*u*np.ones_like(v); Z=.05*np.sin(v*22)*np.sin(np.pi*u); x=u*L; lv=np.zeros((nu,nv))
-    for c,q in ((.02,.03),(.14,.022),(.34,.018),(.60,.018),(.99,.03)): lv=np.maximum(lv,np.exp(-((v-c)/q/1.8)**2))
-    lv=np.maximum(lv,.75*(np.abs(((x*2.7+v*.8+.35*np.sin(v*14))%1)-.5)<.10)); st=np.exp(-((u-.86)/.045)**2)*(v<.15); a=.13+.62*lv+.8*st; C=(tint*(1-lv[...,None])+rgb(62,46,30)*lv[...,None])*(1-st[...,None])+rgb(60,30,20)*st[...,None]; return mesh(name,np.stack([X,Y,Z],-1).reshape(-1,3),grid(nu,nv),C.reshape(-1,3),material('Wing',_wing),glow=np.clip(a,0,1).ravel())
+    """outline, main veins running out from the root, and a net of small cells between them"""
+    r=np.random.default_rng(7+back); nu,nv=230,70; u=np.linspace(0,1,nu)[:,None]; v=np.linspace(0,1,nv)[None]; w=W*(np.sin(np.pi*np.clip(u*.93+.05,0,1)**(.62 if back else .85))**.62)*(1 if back else .92); lead=.10*L*np.sin(np.pi*u)*.35; X=lead-w*v+.04*L; Y=L*u*np.ones_like(v); Z=.045*np.sin(v*22)*np.sin(np.pi*u)-.10*u**2+.05*np.sin(u*9); P=np.stack([X,Y],-1).reshape(-1,2); V_=(v*np.ones_like(u)).ravel(); U_=(u*np.ones_like(v)).ravel()
+    n=330; su,sv=r.random(n)**.85,r.random(n); si=np.minimum((su*(nu-1)).astype(int),nu-1); S=np.stack([np.interp(su,u[:,0],lead[:,0])-w[si,0]*sv+.04*L,L*su],1); D=np.sort(np.stack([np.hypot(P[:,0]-a,(P[:,1]-b)*.8) for a,b in S],1),1)[:,:2]; net=ss(.030,.008,(D[:,1]-D[:,0])*.5)*.62; lv=net
+    ww=np.repeat(w[:,0],nv)
+    for c0,c1,q in ((.015,.012,.045),(.10,.055,.032),(.22,.20,.026),(.36,.42,.024),(.50,.66,.022),(.64,.90,.020),(.985,.985,.026)): c=c0+(c1-c0)*U_**.8; lv=np.maximum(lv,ss(1.5,.5,np.abs(V_-c)*ww/q))
+    lv=np.maximum(lv,ss(1.5,.5,(1-U_)*L/.03)); st=(np.abs(U_-.86)<.035)*(V_<.055+.02); C=rgb(48,34,24)*np.ones((len(P),1)); C[st>0]=rgb(120,44,20); am=.42*ss(.16,.0,U_)*(tint[2]<.75); a=np.maximum(np.clip(lv*.92,0,1),st*1.); C=np.where((am>a)[:,None],rgb(226,150,40),C); a=np.maximum(a,am); return mesh(name,np.c_[P,Z.ravel()],grid(nu,nv),C,material('Wing',_wing),glow=a)
 def dragonfly_data(kind=0):
     n=f'Dragonfly_{kind}'
     if bpy.data.meshes.get(n): return [bpy.data.meshes[k] for k in (n,n+'_F',n+'_B')]
     a,b,e,tint=((rgb(40,150,190),rgb(22,40,48),rgb(70,190,170),rgb(214,238,246)),(rgb(214,70,42),rgb(66,24,18),rgb(150,40,30),rgb(255,232,190)))[kind]; B=Build(); B.add(*ball((0,0,0),(1.05,.62,.70)),a*.75); P,F=ball((.15,0,.25),(.8,.42,.55)); B.add(P,F,b)
-    for s in (1,-1): P,F=ball((1.30,.33*s,.10),(.46,.42,.46),18,24); C=e*(.55+.75*np.clip((P[:,2:3]-.0)/.5,0,1)); B.add(P,F,C); P,F=tube(np.array([[.3,.35*s,-.4],[.9,.7*s,-.9],[1.2,.55*s,-1.35]]),[.05,.045,.03],6); B.add(P,F,b); P,F=tube(np.array([[0,.35*s,-.45],[-.1,.95*s,-.9],[.2,.95*s,-1.4]]),[.05,.045,.03],6); B.add(P,F,b); P,F=tube(np.array([[-.3,.35*s,-.4],[-1.0,.9*s,-.85],[-1.2,.8*s,-1.4]]),[.05,.045,.03],6); B.add(P,F,b)
+    for s in (1,-1): P,F=ball((1.30,.33*s,.10),(.50,.45,.50),40,48); C=e*(.40+.95*np.clip((P[:,2:3]+.05)/.5,0,1))*(.86+.14*np.sign(np.sin(P[:,0:1]*60)*np.sin(P[:,2:3]*60))); B.add(P,F,C); P,F=tube(np.array([[.3,.35*s,-.4],[.9,.7*s,-.9],[1.2,.55*s,-1.35]]),[.05,.045,.03],6); B.add(P,F,b); P,F=tube(np.array([[0,.35*s,-.45],[-.1,.95*s,-.9],[.2,.95*s,-1.4]]),[.05,.045,.03],6); B.add(P,F,b); P,F=tube(np.array([[-.3,.35*s,-.4],[-1.0,.9*s,-.85],[-1.2,.8*s,-1.4]]),[.05,.045,.03],6); B.add(P,F,b)
+    r=np.random.default_rng(3)
+    for s in (1,-1):
+        for x0 in (-.35,.20): P,F=tube(np.array([[x0+.25,.40*s,.55],[x0+.05,.62*s,.10],[x0-.15,.52*s,-.38]]),[.05,.10,.05],6); B.add(P*[1,1.01,1],F,rgb(226,206,96) if kind==0 else rgb(236,176,70))
+    for _ in range(260): q=nrm(r.normal(size=3)); c=q*[1.05,.62,.70]; t_=c+(q+r.normal(0,.25,3))*r.uniform(.10,.24); e=nrm(np.cross(q,[.3,.2,.9]))*.012; B.add(np.array([c-e,c+e,t_,t_]),np.array([[0,1,2,3]]),b*.6+rgb(200,170,120)*.4)
     P,F=ball((1.42,0,-.10),(.32,.30,.30)); B.add(P,F,a*1.1); x=np.linspace(0,6.6,90); R=.34-.10*np.exp(-((x-1.2)/.8)**2)+.05*np.sin(x*2*math.pi/.82)**8-.018*x; R[-6:]*=np.linspace(1,.25,6); P,F=tube(np.stack([-.7-x,0*x,.08-.018*x**1.6+.10*np.sin(x*.5)],1),R,14); sg=(x%.82)/.82; q=np.repeat(((sg>.80)|(sg<.06)),14)[:,None]; tp=np.repeat(x>5.0,14)[:,None]; C=np.where(q,b,np.where(tp,a*1.25,a)); B.add(P,F,C)
     out=[B.mesh(n,material('LifeShell',_eye2)),_wing_mesh(n+'_F',6.5,1.5,False,tint),_wing_mesh(n+'_B',6.1,2.0,True,tint)]
     for m in out: m.use_fake_user=True
@@ -172,7 +187,7 @@ class Dragonfly:
         for i,(m,x) in enumerate(((f,.42),(k,-.28))):
             for S in (1,-1):
                 for g in range(3):                                                  # two faint copies make the beating wings shimmer
-                    w=bpy.data.objects.new(f'{o.name}_Wing',m); coll('Life').objects.link(w); w.parent=o; w.location=(x,.22*S,.42); w.scale=(1,S,1); w['show']=1.; w.visible_shadow=g==0; s.w.append((w,i,S,g))
+                    w=bpy.data.objects.new(f'{o.name}_Wing',m); coll('Life').objects.link(w); w.parent=o; w.location=(x,.22*S,.42); w.scale=(1,S,1); w['show']=1.; w.visible_shadow=g==0; w.location.z+=.012*g; s.w.append((w,i,S,g))
     def fly(s,pts,perch=(),face=None,dart=9):
         F0,F1=pts[0][0],pts[-1][0]; ph=s.r.uniform(0,6.28,6); K=[(f,V(p)) for f,p in pts]; pos=[]
         rest=lambda f:max([float(ss(a-2,a+3,f)*ss(b+1,b-2,f)) for a,b in perch] or [0.])
@@ -191,7 +206,8 @@ class Dragonfly:
             if last is not None and last.dot(q)<0: q=-q
             last=q; s.o.location=pos[i]; s.o.rotation_quaternion=q; s.o.keyframe_insert('location',frame=f); s.o.keyframe_insert('rotation_quaternion',frame=f); k=rest(f)
             for w,b,S,g in s.w:
-                a=math.radians(38)*math.sin(f*2.4+b*2.2+g*1.05); still=.10-.05*b+.03*math.sin(f*.21); a=a*(1-k)+still*k; w.rotation_euler=(a*S,(.18*math.cos(f*2.4+g))*(1-k),(-.10 if b==0 else .16)*S*(1 if k<.5 else 1)); w['show']=(.80 if g==0 else .34)*(1-k)+(1. if g==0 else 0.)*k; w.keyframe_insert('rotation_euler',frame=f); w.keyframe_insert('["show"]',frame=f)
+                a=math.radians(38)*math.sin(f*2.4+b*2.2+g*1.05); still=.10-.05*b+.03*math.sin(f*.21); a=a*(1-k)+still*k; w.rotation_euler=(a*S,(.18*math.cos(f*2.4+g))*(1-k),(-.10 if b==0 else .16)*S*(1 if k<.5 else 1)); w['show']=(.62 if g==0 else .17)*(1-k)+(1. if g==0 else 0.)*k; w.keyframe_insert('rotation_euler',frame=f); w.keyframe_insert('["show"]',frame=f)
+                if g: w.hide_render=k>.6; w.keyframe_insert('hide_render',frame=f)
 # ---------- floating pollen ----------
 def gmath(g,op,*a):
     n=g.nodes.new('ShaderNodeMath'); n.operation=op
@@ -210,8 +226,12 @@ def gvec(g,op,*a):
 def named(g,name,kind='FLOAT_VECTOR'): n=g.nodes.new('GeometryNodeInputNamedAttribute'); n.data_type=kind; n.inputs['Name'].default_value=name; return n.outputs['Attribute']
 def tree(name):
     g=bpy.data.node_groups.new(name,'GeometryNodeTree'); g.interface.new_socket('Geometry',in_out='INPUT',socket_type='NodeSocketGeometry'); g.interface.new_socket('Geometry',in_out='OUTPUT',socket_type='NodeSocketGeometry'); g.is_modifier=True; i,o=g.nodes.new('NodeGroupInput'),g.nodes.new('NodeGroupOutput'); sp=g.nodes.new('GeometryNodeSetPosition'); g.links.new(i.outputs[0],sp.inputs['Geometry']); g.links.new(sp.outputs[0],o.inputs[0]); fr=g.nodes.new('GeometryNodeInputSceneTime').outputs['Frame']; return g,sp.inputs['Position'],fr
+def lens(g,p,size,far=75.):
+    """1 where a drop is far enough from the camera, 0 where it would fill the picture"""
+    o=g.nodes.new('GeometryNodeObjectInfo'); o.transform_space='RELATIVE'; g.links.new(g.nodes.new('GeometryNodeInputActiveCamera').outputs[0],o.inputs['Object']); return gmath(g,'GREATER_THAN',gvec(g,'LENGTH',gvec(g,'SUBTRACT',p,o.outputs['Location'])),gmath(g,'MULTIPLY',size,far))
 def fattr(me,name,x):
     x=np.asarray(x,np.float32); a=me.attributes.new(name,'FLOAT_VECTOR' if x.ndim==2 else 'FLOAT','POINT'); a.data.foreach_set('vector' if x.ndim==2 else 'value',x.ravel())
+_SEED=ball((0,0,0),(.055,.055,.17),6,6)
 def pollen(lo,hi,n=700,seed=1,wind=(7.,2.5,.6),size=(.10,.30),fluff=26,name='Pollen'):
     """motes drifting through the box lo..hi for ever (they wrap round), with a few feathery seeds between them"""
     r=np.random.default_rng(seed); lo,hi=np.array(lo,float),np.array(hi,float); L=hi-lo; O=np.array([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]],float); f=np.array([[0,2,4],[2,1,4],[1,3,4],[3,0,4],[2,0,5],[1,2,5],[3,1,5],[0,3,5]]); B,F=ball((0,0,0),(1,1,1),5,8); V_,F_,C_,Q,H,c0=[],[],[],[],[],0
@@ -219,9 +239,12 @@ def pollen(lo,hi,n=700,seed=1,wind=(7.,2.5,.6),size=(.10,.30),fluff=26,name='Pol
         c=lo+r.random(3)*L
         if i<n: s=size[0]+(size[1]-size[0])*r.random()**2.2; q=B*s; fc=F; co=np.repeat((rgb(255,236,170) if r.random()<.6 else rgb(255,250,226))[None],len(q),0)
         else:                                                                        # a seed hanging under a little umbrella of hairs
-            s=r.uniform(.9,1.5); R=Quaternion(V(r.normal(size=3)),r.uniform(0,.5)).to_matrix(); q=[np.array([[-.03,0,-1.1],[.03,0,-1.1],[0,.03,0]]),]; fc=[[0,1,2]]
-            for a in np.arange(16)/16*6.283: d=np.array([math.cos(a),math.sin(a),0]); e=np.array([-d[1],d[0],0])*.028; t=d*r.uniform(.75,1.)+[0,0,r.uniform(.28,.55)]; k=sum(map(len,q)); q.append(np.stack([-e,e,t])); fc.append([k,k+1,k+2])
-            q=np.concatenate(q)@np.array(R).T*s; co=np.repeat(rgb(255,252,240)[None],len(q),0); fc=np.array(fc)
+            s=r.uniform(1.7,2.6); R=Quaternion(V(r.normal(size=3)),r.uniform(0,.5)).to_matrix(); q=[np.array([[-.03,0,-1.1],[.03,0,-1.1],[0,.03,0],[0,.03,0]]),]; fc=[np.array([[0,1,2,3]])]
+            q+=[_SEED[0]+[0,0,-1.25]]; fc+=[_SEED[1]+4]
+            for a in np.arange(30)/30*6.283+r.uniform(-.08,.08,30):
+                d=np.array([math.cos(a),math.sin(a),0]); e=np.array([-d[1],d[0],0]); t=d*r.uniform(.70,1.)+[0,0,r.uniform(.20,.62)]; k=sum(map(len,q)); q.append(np.stack([-e*.016,e*.016,t+e*.008,t-e*.008])); fc.append([[k,k+1,k+2,k+3]])
+                for h_ in (.35,.5,.62,.74,.86,.95): g_=t*h_; o_=(e*r.choice([-1,1])+d*.6+[0,0,.35])*.17; k=sum(map(len,q)); q.append(np.stack([g_-[0,0,.012],g_+[0,0,.012],g_+o_,g_+o_])); fc.append([[k,k+1,k+2,k+3]])
+            q=np.concatenate(q)@np.array(R).T*s; co=np.repeat(rgb(255,252,240)[None],len(q),0); co[4:4+len(_SEED[0])]=rgb(120,84,46); fc=np.concatenate([np.asarray(x) for x in fc])
         V_.append(q); fc=np.asarray(fc); F_.append((fc if fc.shape[1]==4 else np.c_[fc,fc[:,2]][:,:3])+c0); C_.append(co); Q.append(np.repeat(c[None],len(q),0)); H.append(np.full(len(q),r.random())); c0+=len(q)
     me=mesh(name,np.concatenate(V_),F_,np.concatenate(C_),material('Mote',_mote)); fattr(me,'ctr',np.concatenate(Q)); fattr(me,'ph',np.concatenate(H)); o=put(me,'Life',name=name); o.visible_shadow=False; g,out,fr=tree(name); t=gmath(g,'DIVIDE',fr,24.); c=named(g,'ctr'); ph=named(g,'ph','FLOAT')
     sp=gmath(g,'ADD',.55,gmath(g,'MULTIPLY',ph,.9)); d=gvec(g,'SCALE',tuple(wind),gmath(g,'MULTIPLY',t,sp)); no=g.nodes.new('ShaderNodeTexNoise'); no.noise_dimensions='4D'; no.inputs['Scale'].default_value=.012; no.inputs['Detail'].default_value=1.5; g.links.new(gvec(g,'ADD',c,gvec(g,'SCALE',(900.,400.,0.),ph)),no.inputs['Vector']); g.links.new(gmath(g,'MULTIPLY',t,.16),no.inputs['W']); wob=gvec(g,'SCALE',gvec(g,'SUBTRACT',no.outputs['Color'],(.5,.5,.5)),90.)

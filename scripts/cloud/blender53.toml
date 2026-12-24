@@ -1,0 +1,43 @@
+# Blender 5.3.1 on a rented NVIDIA card (Modal, through modalbox). Every item is "<scene>|<show script>|<its arguments after the output folder>",
+# for example "environment|debris_1_show.py|1 100 burst 31-31" (samples are set by CYCLES_SAMPLES, default 64).
+# The scenes come from our public GitHub repo, so nothing big is uploaded from the Mac.
+name = "blender53"
+description = "Blender 5.3.1, Cycles on the GPU, for The Last Lily"
+status = "validated"
+status_note = "Works on an L4 with CUDA, 2026-12-21. The OptiX step was tested on an L4 on 2026-12-22 (about 3 times faster than CUDA); the whole recipe has not been run again since it was added."
+licence = "Blender is GPL; that does not apply to what you render."
+
+[box]
+profile = "gpu"
+gpu = "L4"
+idle = "10m"
+
+[image]
+base = "ubuntu:24.04"
+commands = [
+  "RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libx11-6 libxext6 libxfixes3 libxi6 libxrender1 libxkbcommon0 libsm6 libice6 libgl1 libegl1 xz-utils && rm -rf /var/lib/apt/lists/*",
+  '''RUN set -eu; f=blender-5.3.1-linux-x64.tar.xz; for u in https://mirrors.ocf.berkeley.edu/blender/release/Blender5.3/$f https://mirror.clarkson.edu/blender/release/Blender5.3/$f; do curl -fL --retry 3 -o /tmp/$f "$u" && break; done; echo "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  /tmp/$f" | sha256sum -c - && mkdir -p /opt/blender && tar -xJf /tmp/$f -C /opt/blender --strip-components=1 && rm -f /tmp/$f && ln -sf /opt/blender/blender /usr/local/bin/blender''',
+]
+
+[setup]
+timeout = "10m"
+commands = [
+  "blender --version",
+  # Modal leaves out the OptiX part of the NVIDIA driver; take it from NVIDIA's own installer of the very same version
+  '''set -e; V=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1); D=$(mktemp -d); cd $D; curl -fsSL --retry 3 -o d.run https://us.download.nvidia.com/tesla/$V/NVIDIA-Linux-x86_64-$V.run; sh d.run --extract-only --target x >/dev/null; mkdir -p /home/dev/optix; cp x/libnvoptix.so.$V x/libnvidia-rtcore.so.$V x/nvoptix.bin /home/dev/optix/; ln -sf libnvoptix.so.$V /home/dev/optix/libnvoptix.so.1; cd /; rm -rf $D; ls -l /home/dev/optix''',
+  # keep the scenes in the saved image, so later runs start at once
+  '''set -e; mkdir -p /home/dev/film/assets/environment /home/dev/film/assets/tiger /home/dev/film/assets/girl; cd /home/dev/film/assets; R=https://github.com/Sethu-madhav/the_chase; curl -fsSL --retry 3 -o environment/environment.blend $R/releases/download/scene-files/environment.blend & curl -fsSL --retry 3 -o environment/far_bank.blend $R/releases/download/scene-files/far_bank.blend & curl -fsSL --retry 3 -o tiger/tiger.blend $R/raw/master/assets/tiger/tiger.blend & curl -fsSL --retry 3 -o girl/girl.blend $R/raw/master/assets/girl/girl.blend & wait; ls -l environment tiger girl; test $(stat -c %s environment/environment.blend) = 398894573; test $(stat -c %s environment/far_bank.blend) = 296343042; test -s tiger/tiger.blend; test -s girl/girl.blend''',
+]
+
+[batch]
+workdir = "/home/dev/film"
+output_dir = "/home/dev/outputs"
+command = '''
+set -eu
+IFS='|' read -r scene show rest <<X
+$MODALBOX_ITEM
+X
+export CYCLES_NEED_GPU=1 LD_LIBRARY_PATH=/home/dev/optix
+blender -b "assets/environment/$scene.blend" --python-exit-code 1 --python scripts/cycles_render.py -- "scripts/$show" "$MODALBOX_OUTPUT" $rest 2>&1 | grep -E "Error|line [0-9]|rror|CYCLES|FRAME" || true
+ls "$MODALBOX_OUTPUT"/*.png
+'''

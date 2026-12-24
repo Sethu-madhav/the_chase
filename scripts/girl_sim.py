@@ -8,9 +8,11 @@ def simulate(f0,f1,arm=None,dt=1/24,pre=30,sub=6,wind=(0,0,0),key=True,wrap=Fals
     """the body is evaluated on frames f0..f1 (floats allowed through sc.frame_set); pre = settling steps on the first frame"""
     sc=bpy.context.scene; arm=arm or bpy.data.objects['Girl_Rig']; B=arm.data.bones; CH=_chains(arm); n=max(len(c) for _,c in CH)+1; rest=np.full((len(CH),n,3),np.nan); par=[]
     for i,(nm,bs) in enumerate(CH): rest[i,:len(bs)]=[B[b].head_local for b in bs]; rest[i,len(bs)]=B[bs[-1]].tail_local; par.append(B[bs[0]].parent.name)
-    have=~np.isnan(rest[...,0]); L=np.linalg.norm(np.diff(rest,axis=1),axis=2); hair=np.array([c[0].startswith('Hair') for c in CH]); sk=~hair; ring=[i for i in range(len(CH)) if sk[i]]
-    cap=[(S+'UpLeg',S+'Leg',12.6,10.2,'s') for S in ('Left','Right')]+[(S+'Leg',S+'Foot',9.6,7.,'s') for S in ('Left','Right')]+[('Spine','Spine2',15.,14.5,'h'),('Spine2','Neck',14.,8.,'h'),('LeftShoulder','LeftArm',7.5,7.5,'h'),('RightShoulder','RightArm',7.5,7.5,'h')]
-    RL={b:np.linalg.inv(np.array(B[b].matrix_local)) for b in set(par)}; scale=arm.matrix_world.to_scale()[0]; g=np.array([0,0,-981.])/scale; frames=list(range(int(f0),int(f1)+1)); body=[]
+    have=~np.isnan(rest[...,0]); L=np.linalg.norm(np.diff(rest,axis=1),axis=2); hair=np.array([c[0].startswith('Hair') for c in CH]); sk=~hair; fr=np.array([c[0].startswith('HairF') for c in CH]); ring=[i for i in range(len(CH)) if sk[i]]
+    z_=list(arm.get('sim_sizes',(12.6,10.2,9.6,7.,15.,14.5)))      # thigh, knee, calf, ankle, waist, chest: how thick she is under the cloth
+    cap=[(S+'UpLeg',S+'Leg',z_[0],z_[1],'s') for S in ('Left','Right')]+[(S+'Leg',S+'Foot',z_[2],z_[3],'s') for S in ('Left','Right')]+([('Spine','Spine2',z_[4],z_[5],'h'),('Spine2','Neck',14.,8.,'h')] if len(z_)<7 else [])+[('LeftShoulder','LeftArm',7.5,7.5,'h'),('RightShoulder','RightArm',7.5,7.5,'h')]
+    cap=[c+(None,) for c in cap]+([(p_,e_,r_,q_,'h',(s_*z_[6],f_)) for f_ in (0,1) for s_ in (-1,1) for p_,e_,r_,q_ in (('Spine','Spine2',z_[4],z_[5]),('Spine2','Neck',z_[5],7.))] if len(z_)>6 else [])          # a flat back and chest: rolls side by side, so hair rests on them (back hair on the back, front braids on the chest)
+    RL={b:np.linalg.inv(np.array(B[b].matrix_local)) for b in set(par)|{P+'Spine',P+'Spine2'}}; scale=arm.matrix_world.to_scale()[0]; g=np.array([0,0,-981.])/scale; frames=list(range(int(f0),int(f1)+1)); body=[]
     for f in frames:
         sc.frame_set(f); mw=np.array(arm.matrix_world); mw=mw.copy(); pb=arm.pose.bones; m0=mw.copy(); m0[:3]/=scale; T={b:m0@np.array(pb[b].matrix) for b in set(par)|{P+x for c in cap for x in c[:2]}}; body.append((m0,T))
     def targets(T): return np.stack([(np.c_[np.nan_to_num(rest[i]),np.ones(n)]@(T[par[i]]@RL[par[i]]).T)[:,:3] for i in range(len(CH))])
@@ -28,8 +30,8 @@ def simulate(f0,f1,arm=None,dt=1/24,pre=30,sub=6,wind=(0,0,0),key=True,wrap=Fals
                 X[ring]=R
             for it in range(5):
                 for k in range(1,n): d=X[:,k]-X[:,k-1]; l=np.linalg.norm(d,axis=1,keepdims=True); X[:,k]=np.where(have[:,k:k+1],X[:,k-1]+d/np.maximum(l,1e-6)*L[:,k-1:k],X[:,k])
-                for p,e,r0_,r1,kind in cap:
-                    A,E=T[P+p][:3,3],T[P+e][:3,3]; ab=E-A; sel=np.where(sk if kind=='s' else hair)[0]; Y=X[sel][:,1:]; t=np.clip((Y-A)@ab/(ab@ab),0,1)[...,None]; c=A+ab*t; d=Y-c; l=np.linalg.norm(d,axis=2,keepdims=True); r=r0_+(r1-r0_)*t; m=(l<r)&have[sel][:,1:,None]; 
+                for p,e,r0_,r1,kind,lat in cap:
+                    A,E=T[P+p][:3,3],T[P+e][:3,3]; sh=(T[P+p]@RL[P+p]@np.array([lat[0],0,(z_[7]-B[P+p].head_local[2])*lat[1],0]))[:3] if lat else None; A,E=(A+sh,E+sh) if lat else (A,E); ab=E-A; sel=np.where(sk if kind=='s' else hair if lat is None else fr if lat[1] else hair&~fr)[0]; Y=X[sel][:,1:]; t=np.clip((Y-A)@ab/(ab@ab),0,1)[...,None]; c=A+ab*t; d=Y-c; l=np.linalg.norm(d,axis=2,keepdims=True); r=r0_+(r1-r0_)*t; m=(l<r)&have[sel][:,1:,None]; 
                     if kind=='s':
                         M_=T[par[ring[0]]]@RL[par[ring[0]]]; u_=ab/np.linalg.norm(ab); o=od[sel]@M_[:3,:3].T; o=o-(o@u_)[:,None]*u_; o/=np.maximum(np.linalg.norm(o,axis=1,keepdims=True),1e-6); o=o[:,None]; dp=d-(d@u_)[...,None]*u_; b_=(dp*o).sum(2,keepdims=True); q_=np.maximum(b_*b_-(dp*dp).sum(2,keepdims=True)+r*r,0); new=Y+o*np.clip(-b_+np.sqrt(q_),0,2.2*r)
                     else: new=c+d/np.maximum(l,1e-6)*r
