@@ -1,0 +1,3 @@
+V=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader); cd ~/nv/x; for f in *.so.$V; do b=${f%.$V}; for n in 0 1; do [ -e $b.$n ] || ln -s $f $b.$n; done; done; cd ~
+printf '{"file_format_version":"1.0.1","ICD":{"library_path":"%s/nv/x/libGLX_nvidia.so.0","api_version":"1.4.300"}}' $HOME > ~/nv/icd.json; printf '{"file_format_version":"1.0.0","ICD":{"library_path":"%s/nv/x/libEGL_nvidia.so.0"}}' $HOME > ~/nv/egl.json
+export LD_LIBRARY_PATH=$HOME/libs/usr/lib/x86_64-linux-gnu:$HOME/nv/x VK_ICD_FILENAMES=$HOME/nv/icd.json VK_DRIVER_FILES=$HOME/nv/icd.json __EGL_VENDOR_LIBRARY_FILENAMES=$HOME/nv/egl.json XDG_RUNTIME_DIR=/tmp

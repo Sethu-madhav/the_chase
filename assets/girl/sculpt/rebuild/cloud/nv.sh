@@ -1,0 +1,2 @@
+#!/bin/bash
+V=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader); cd ~; mkdir -p nv; cd nv; for u in https://us.download.nvidia.com/tesla/$V https://us.download.nvidia.com/XFree86/Linux-x86_64/$V; do curl -fsSL -o d.run $u/NVIDIA-Linux-x86_64-$V.run && echo "got $u" && break; done; ls -la; sh d.run -x --target x >/tmp/nv.log 2>&1; tail -2 /tmp/nv.log; rm -f d.run; ls x | grep -E 'glcore|EGL_nv|GLX_nv|glsi|gpucomp|tls|glvkspirv|optix|rtcore' 
