@@ -11,7 +11,8 @@ bring(TG,'Tiger'); arm=D.objects['Tiger_Rig']; arm.rotation_mode='QUATERNION'; a
 if os.environ.get('GIRL','1')=='1':
     from girl_ready import ready,dress; bring(GB,'Girl'); dress(D.objects); g=D.objects['Girl_Rig']; g.rotation_mode='XYZ'; g.rotation_euler=(math.pi/2,0,math.pi); p=C.on_plane(441,882,0); g.scale=(.76,)*3; g.location=(p[0],p[1],-1.5); bpy.context.view_layer.update(); f0=F0 if F0==F1 else 0; ready(g,D.objects['Girl_Spear'],f0,F1)
 tc=D.collections.new('TigerOnly'); [tc.objects.link(o) for o in D.objects if o.name.startswith('Tiger')]
-l=D.lights.new('TigerFill','SUN'); l.energy=1.35; l.angle=math.radians(50); l.color=(1,.96,.89); o=D.objects.new('TigerFill',l); o.rotation_euler=(math.radians(116),0,math.radians(-12)); sc.collection.objects.link(o); o.light_linking.receiver_collection=tc
+bl=D.collections.new('TigerBlocks'); [bl.objects.link(o) for o in tc.objects]      # the fill comes from below the horizon: only the tiger itself may shade it, not the ground and the grass
+l=D.lights.new('TigerFill','SUN'); l.energy=1.35; l.angle=math.radians(50); l.color=(1,.96,.89); o=D.objects.new('TigerFill',l); o.rotation_euler=(math.radians(110),0,math.radians(-46)); sc.collection.objects.link(o); o.light_linking.receiver_collection=tc; o.light_linking.blocker_collection=bl
 # the ground under its chest: a card that only casts shadow
 me=D.meshes.new('ChestShade'); a_=np.linspace(0,2*math.pi,24,endpoint=False); me.from_pydata([(118+88*math.cos(x),118+62*math.sin(x),58) for x in a_],[],[list(range(24))]); o=D.objects.new('ChestShade',me); sc.collection.objects.link(o); o.visible_camera=o.visible_glossy=o.visible_diffuse=o.visible_transmission=False; q_=D.collections.new('Ground only'); [q_.objects.link(x) for x in D.objects if x.name=='Ground' or any(c.name=='Grass' for c in x.users_collection)]
 # ---- wind: every blade and leaf leans by its own 'sway'

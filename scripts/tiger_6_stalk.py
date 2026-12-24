@@ -26,11 +26,12 @@ for n,k in (('Tiger_Skin',dict(Roughness=.7,Specular_IOR_Level=.25)),('Tiger_Eye
 for j,n in enumerate(r.gn):
     g=body.vertex_groups[n]; q=np.round(W[:,j]*256).astype(int); [g.add(np.where(q==v)[0].tolist(),v/256,'REPLACE') for v in np.unique(q) if v>0]
 me.materials.clear(); [me.materials.append(m) for m in mats]; me.polygons.foreach_set('material_index',(z['eye']*1+z['wet']*2).astype(np.int32)); me.polygons.foreach_set('use_smooth',np.ones(len(tri),bool))
-def skinned(name,V,F,m,ix,w,col=None,tip=None,normals=None):
+def skinned(name,V,F,m,ix,w,col=None,tip=None,normals=None,glow=None):
     """V (n,k,3) in the standing pose, one weight set per group of k points"""
     n,k=V.shape[:2]; B_,Mi=unbind(V.astype(np.float64),w,ix); me=D.meshes.new(name); me.vertices.add(n*k); me.vertices.foreach_set('co',B_.astype(np.float32).ravel()); sz=[len(f) for f in F]; q=np.concatenate([np.arange(n)[:,None]*k+np.array(f) for f in F],1); me.loops.add(n*sum(sz)); me.loops.foreach_set('vertex_index',q.ravel().astype(np.int32)); me.polygons.add(n*len(F)); st=(np.arange(n)[:,None]*sum(sz)+np.r_[0,np.cumsum(sz)[:-1]]).ravel(); me.polygons.foreach_set('loop_start',st.astype(np.int32)); me.polygons.foreach_set('use_smooth',np.ones(n*len(F),bool)); me.update(calc_edges=True)
     if col is not None: a_=me.color_attributes.new('furcol','FLOAT_COLOR','POINT'); c=np.ones((n*k,4),np.float32); c[:,:3]=np.where(col<=.04045,col/12.92,((col+.055)/1.055)**2.4).reshape(-1,3); a_.data.foreach_set('color',c.ravel())
     if tip is not None: a_=me.attributes.new('tip','FLOAT','POINT'); a_.data.foreach_set('value',np.tile(np.asarray(tip,np.float32),n))
+    if glow is not None: a_=me.attributes.new('glow','FLOAT','POINT'); a_.data.foreach_set('value',np.repeat(np.asarray(glow,np.float32),k))
     if normals is not None: me.normals_split_custom_set_from_vertices(np.repeat(nrm(np.einsum('nij,nj->ni',Mi[:,:3,:3],normals)),k,0).astype(np.float32))
     o=D.objects.new(name,me); sc.collection.objects.link(o); o.parent=arm; me.materials.append(m); wi=np.round(w*128).astype(int)
     for j,nm in enumerate(r.gn):
@@ -40,7 +41,8 @@ def skinned(name,V,F,m,ix,w,col=None,tip=None,normals=None):
 # ---------- fur ----------
 m,t,b=mat('Tiger_Fur',Roughness=.9,Specular_IOR_Level=.04); N=t.nodes.new; L=t.links.new; at=N('ShaderNodeAttribute'); at.attribute_name='furcol'; tp=N('ShaderNodeAttribute'); tp.attribute_name='tip'; mr=N('ShaderNodeMapRange'); mr.inputs['To Min'].default_value=.80; mr.inputs['To Max'].default_value=1.06; L(tp.outputs['Fac'],mr.inputs['Value']); vm=N('ShaderNodeVectorMath'); vm.operation='SCALE'; L(at.outputs['Color'],vm.inputs[0]); L(mr.outputs[0],vm.inputs['Scale']); L(vm.outputs[0],b.inputs['Base Color'])
 ge=N('ShaderNodeNewGeometry'); mm=N('ShaderNodeMath'); mm.operation='MULTIPLY_ADD'; mm.inputs[1].default_value=-2; mm.inputs[2].default_value=1; L(ge.outputs['Backfacing'],mm.inputs[0]); vn=N('ShaderNodeVectorMath'); vn.operation='SCALE'; L(ge.outputs['Normal'],vn.inputs[0]); L(mm.outputs[0],vn.inputs['Scale']); L(vn.outputs[0],b.inputs['Normal'])
-fur=skinned('Tiger_Fur',fz['v'],[(0,1,3,2),(2,3,5,4),(4,5,6)],m,fz['ix'],fz['w'].astype(np.float64),fz['col'],[0,0,.4,.4,.75,.75,1],fz['n'].astype(np.float64)); print('fur',len(fz['v']))
+gl=N('ShaderNodeAttribute'); gl.attribute_name='glow'; gm=N('ShaderNodeVectorMath'); gm.operation='MULTIPLY'; gm.inputs[1].default_value=(1.08,.97,.90); L(vm.outputs[0],gm.inputs[0]); L(gm.outputs[0],b.inputs['Emission Color']); L(gl.outputs['Fac'],b.inputs['Emission Strength']); m.cycles.emission_sampling='NONE'
+fur=skinned('Tiger_Fur',fz['v'],[(0,1,3,2),(2,3,5,4),(4,5,6)],m,fz['ix'],fz['w'].astype(np.float64),fz['col'],[0,0,.4,.4,.75,.75,1],fz['n'].astype(np.float64),fz['glow']); print('fur',len(fz['v']))
 # patches over the open knuckles
 pu,pi=np.unique(z['ptri'],return_inverse=True); pi=pi.reshape(-1,3); pc,_=unbind(z['sn'][pu][:,None],ww[pu],ix[pu]); me=D.meshes.new('Tiger_Patch'); me.from_pydata(pc[:,0].tolist(),[],pi.tolist()); me.update(); o=D.objects.new('Tiger_Patch',me); sc.collection.objects.link(o); o.parent=arm; me.materials.append(m); a_=me.color_attributes.new('furcol','FLOAT_COLOR','POINT'); c_=np.ones((len(pu),4),np.float32); q_=z['pcol'][pu]; c_[:,:3]=np.where(q_<=.04045,q_/12.92,((q_+.055)/1.055)**2.4); a_.data.foreach_set('color',c_.ravel()); [o.vertex_groups.new(name=nm) for nm in r.gn]
 for v_ in range(len(pu)): [o.vertex_groups[r.gn[int(j)]].add([v_],float(x),'REPLACE') for j,x in zip(ix[pu[v_]],ww[pu[v_]]) if x>.004]
