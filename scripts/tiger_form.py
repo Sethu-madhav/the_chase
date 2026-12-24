@@ -23,7 +23,7 @@ def form(d):
     muz=ss(-3,7,x)*ss(1,-7,z); d_=np.zeros_like(sn)
     d_[:,1]+=H*u*.26*muz                                                # broad muzzle and nose
     d_[:,0]-=H*(1.6*ss(3.5,9,a)*ss(14,9,a)*np.exp(-((z+15)/6)**2)*ss(2,9,x))   # full whisker pads
-    ck=ss(3,-12,x)*np.exp(-((z+9)/15)**2)*ss(6,15,a); d_[:,1]+=H*sg*3.4*ck; d_[:,2]-=H*1.2*ck     # cheeks
+    ck=ss(3,-12,x)*np.exp(-((z+2)/12)**2)*ss(6,15,a); d_[:,1]+=H*sg*3.6*ck; jl=ss(4,-6,x)*np.exp(-((z+25)/9)**2)*ss(7,14,a); d_[:,1]-=H*sg*3.2*jl; d_[:,2]+=H*1.6*jl     # cheeks
     d_[:,1]+=H*sg*1.6*ss(3,13,z)*ss(5,13,a)                             # wide flat skull
     d_[:,2]+=H*1.3*np.exp(-((z-4.5)/3.2)**2)*np.exp(-((a-9)/5)**2)*ss(-6,1,x); d_[:,0]-=H*1.5*np.exp(-((z-4)/3)**2)*np.exp(-((a-8.5)/5)**2)*ss(-8,0,x)      # heavy brow over the eyes
     er=np.hypot(a-10,z); lid=np.exp(-((a-10+0*z)/4.6)**2)*np.exp(-((z-3.2)/2.0)**2)*ss(-8,0,x); d_[:,2]-=H*lid*(1.15-.05*(a-10)); d_[:,0]-=H*lid*.7      # heavy upper lids
@@ -37,12 +37,19 @@ def form(d):
     for nm,c0,k in (('L Hand',-5.8,1),('R Hand',18.1,-1)): v=(sn[:,1]-c0)*k; g_=ss(.4,.8,ws(nm))*ss(2.5,4.5,sn[:,2])*ss(18,15,sn[:,2])*ss(-42,-39,sn[:,0])*ss(-24,-27,sn[:,0]); dd[:,1]+=-k*np.clip(v-5.6,0,None)*.88*g_
     sn=sn+smooth_field(dd,st,tri,np.zeros(len(st)),1)
     for q in 'LR':
-        J=lambda k:sh[next(i for i,b in enumerate(bn) if f'{q} {k}' in b)]; el_,wr_=J('Forearm'),J('Hand'); w_=ws(f'{q} Hand',f'{q} Finger'); f_=ws(f'{q} Forearm'); t=np.clip((sn-el_)@(wr_-el_)/((wr_-el_)@(wr_-el_)),0,1.1); ax=el_+t[:,None]*(wr_-el_); m=np.array([1.,1,.35]); k_=np.average(sn,axis=0,weights=w_+1e-9); dd=.26*w_[:,None]*(sn-[wr_[0],k_[1],wr_[2]])*[.75,1.,.0]+(.24*ss(.25,1.,t)*f_)[:,None]*(sn-ax)*m; dd[:,2]+=2.2*w_*ss(4,9,sn[:,2])*ss(17,11,sn[:,2]); sn=sn+smooth_field(dd,st,tri,np.zeros(len(st)),3)
+        J=lambda k:sh[next(i for i,b in enumerate(bn) if f'{q} {k}' in b)]; el_,wr_=J('Forearm'),J('Hand'); w_=ws(f'{q} Hand',f'{q} Finger'); f_=ws(f'{q} Forearm'); t=np.clip((sn-el_)@(wr_-el_)/((wr_-el_)@(wr_-el_)),0,1.1); ax=el_+t[:,None]*(wr_-el_); m=np.array([1.,1,.35]); k_=np.average(sn,axis=0,weights=w_+1e-9); dd=w_[:,None]*(sn-[wr_[0],k_[1],wr_[2]])*[.10,.12,.0]+(.44*ss(.25,1.,t)*f_)[:,None]*(sn-ax)*m+(.34*ws(f'{q} Hand')*ss(4,10,sn[:,2]))[:,None]*(sn-[k_[0]+4,k_[1],0])*[1.,1.,0]; dd[:,2]+=2.2*w_*ss(4,9,sn[:,2])*ss(17,11,sn[:,2]); sn=sn+smooth_field(dd,st,tri,np.zeros(len(st)),3)
+        # toes: short, thick and close together
+        g_=ws(f'{q} Finger'); c_=np.average(sn,axis=0,weights=g_+1e-9); lx=wr_[0]-sn[:,0]; tp=np.where((g_>.8)&(lx>np.quantile(lx[g_>.8],.72)))[0]; yk=np.quantile(sn[tp,1],[.1,.37,.63,.9])
+        for _ in range(12): j_=np.abs(sn[tp,1][:,None]-yk).argmin(1); yk=np.array([sn[tp[j_==k_],1].mean() if (j_==k_).any() else yk[k_] for k_ in range(4)])
+        own=yk[np.abs(sn[:,1][:,None]-yk).argmin(1)]; f1=ss(3,11,lx)*g_; e_=np.zeros_like(sn); e_[:,1]=(own-c_[1])*-.36*f1; e_[:,0]=.30*np.clip(lx-6,0,None)*g_; e_[:,2]=.8*g_*ss(4,8,sn[:,2])*ss(5,10,lx); sn=sn+smooth_field(e_,st,tri,np.zeros(len(st)),6)
     from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     _,w=np.unique(np.round(st,3),axis=0,return_inverse=True); w=w.ravel(); e=w[np.r_[tri[:,[0,1]],tri[:,[1,2]]]]; n=w.max()+1; k,l=connected_components(coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)),False); L=l[w]
     for i in range(k):
         m=L==i
         if (m.sum()<=7 and sn[m,0].mean()>-80) or (m.sum()==117 and sn[m,0].mean()<-95): sn[m]=[-10,MID,75]      # slivers, and the old blunt teeth
+    # claws drawn in, as on a cat that walks softly
+    cu=d['uv'][d['triloop']].mean(1); ct=tri[(cu[:,0]>.215)&(cu[:,0]<.305)&(cu[:,1]>.875)&(cu[:,1]<.985)]; wc=w[ct]; k,l=connected_components(coo_matrix((np.ones(2*len(wc)),(wc[:,[0,1]].ravel(),np.c_[wc[:,1],wc[:,2]].ravel())),(n,n)),False); lc=l[w]; iv=np.unique(ct)
+    for i in np.unique(lc[iv]): m=iv[lc[iv]==i]; m=np.where(np.isin(w,w[m]))[0]; back=m[sn[m,0]>=np.quantile(sn[m,0],.7)]; sn[m]=sn[back].mean(0)+(sn[m]-sn[m].mean(0))*.12+[.8,0,0]
     return sn,tone
 
 def patches(st,tri,W,names):
